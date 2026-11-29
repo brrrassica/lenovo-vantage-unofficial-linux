@@ -8,6 +8,25 @@ class VantageService(dbus.service.Object):
     def __init__(self, bus):
         super().__init__(bus, self.OBJ_PATH)
 
+    @staticmethod
+    def _variant_dict(data):
+        """Convert a plain dict into an a{sv} D-Bus dictionary."""
+        converted = {}
+        for key, value in data.items():
+            if isinstance(value, bool):
+                converted[str(key)] = dbus.Boolean(value)
+            elif isinstance(value, int):
+                converted[str(key)] = dbus.Int32(value)
+            elif isinstance(value, str):
+                converted[str(key)] = dbus.String(value)
+            elif isinstance(value, (list, tuple)):
+                converted[str(key)] = dbus.Array(
+                    [str(item) for item in value], signature="s"
+                )
+            else:
+                converted[str(key)] = dbus.String(str(value))
+        return dbus.Dictionary(converted, signature="sv")
+
     @dbus.service.method(BUS_NAME, in_signature="s", out_signature="")
     def SetPowerMode(self, mode):
         from features.power import set_power_mode
@@ -37,6 +56,31 @@ class VantageService(dbus.service.Object):
     def GetConservation(self):
         from features.battery import get_conservation
         return get_conservation()
+
+    @dbus.service.method(BUS_NAME, in_signature="", out_signature="s")
+    def GetBatteryBackend(self):
+        from features.battery import get_backend
+        return get_backend() or "none"
+
+    @dbus.service.method(BUS_NAME, in_signature="", out_signature="a{sv}")
+    def GetChargeThresholds(self):
+        from features.battery import get_charge_thresholds
+        return self._variant_dict(get_charge_thresholds())
+
+    @dbus.service.method(BUS_NAME, in_signature="ii", out_signature="")
+    def SetChargeThresholds(self, start, end):
+        from features.battery import set_charge_thresholds
+        set_charge_thresholds(int(start), int(end))
+
+    @dbus.service.method(BUS_NAME, in_signature="", out_signature="a{sv}")
+    def GetChargeBehaviour(self):
+        from features.battery import get_charge_behaviour
+        return self._variant_dict(get_charge_behaviour())
+
+    @dbus.service.method(BUS_NAME, in_signature="s", out_signature="")
+    def SetChargeBehaviour(self, mode):
+        from features.battery import set_charge_behaviour
+        set_charge_behaviour(str(mode))
 
     @dbus.service.method(BUS_NAME, in_signature="b", out_signature="")
     def SetUsbCharging(self, enabled):
@@ -131,7 +175,10 @@ class VantageService(dbus.service.Object):
         from features.power import detect_capabilities as cap_power
         from features.gpu import detect_capabilities as cap_gpu
         from features.fan import detect_capabilities as cap_fan
-        from features.battery import detect_capabilities as cap_bat
+        from features.battery import (
+            detect_capabilities as cap_bat,
+            detect_charge_capabilities as cap_charge,
+        )
         from features.system import detect_capabilities as cap_sys
         from features.sensors import detect_capabilities as cap_sens
         from features.rgb import detect_capabilities as cap_rgb
@@ -149,6 +196,7 @@ class VantageService(dbus.service.Object):
             "gpu": dict_to_dbus(cap_gpu()),
             "fan": dict_to_dbus(cap_fan()),
             "battery": dict_to_dbus(cap_bat()),
+            "charge_control": dict_to_dbus(cap_charge()),
             "system": dict_to_dbus(cap_sys()),
             "sensors": dict_to_dbus(cap_sens()),
             "rgb": dict_to_dbus(cap_rgb()),

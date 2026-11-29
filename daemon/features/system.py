@@ -12,8 +12,18 @@ def detect_capabilities() -> dict:
         if Path(f"{vpc}/fn_lock").exists(): res["fn_lock"] = True
         if Path(f"{vpc}/flip_to_start").exists(): res["flip_to_start"] = True
         if Path(f"{vpc}/instant_boot").exists(): res["instant_boot"] = True
-        return {"supported": res["fn_lock"] or res["flip_to_start"], "partial": not all(res.values()), "reason": str(res)}
-    return {"supported": False, "partial": False, "reason": "VPC not found"}
+        return {"supported": any(res.values()), "partial": not all(res.values()), "reason": str(res)}
+    if Path("/sys/devices/platform/thinkpad_acpi").exists():
+        return {
+            "supported": False,
+            "partial": False,
+            "reason": "ThinkPad EC does not expose these controls via sysfs",
+        }
+    return {
+        "supported": False,
+        "partial": False,
+        "reason": "VPC2004 EC not found; no Fn Lock/Flip To Start/Instant Boot interface",
+    }
 
 def set_fn_lock(enabled: bool) -> None:
     vpc = get_vpc_path()

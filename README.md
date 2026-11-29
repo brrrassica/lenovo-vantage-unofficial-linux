@@ -26,6 +26,18 @@ Whether you run **Wayland** or **X11**, or use **GNOME, KDE Plasma, Cinnamon, or
 * **Real-time Telemetry:** Hardware polling engine streams CPU/GPU Utilization, Temperatures, and Fan RPM directly into the Dashboard.
 * **Capability Engine:** The GUI auto-adapts to your specific laptop. Missing hardware features (like RGB or specific GPU muxes) are gracefully detected and safely disabled.
 
+### ThinkPad support
+
+ThinkPad laptops use `thinkpad_acpi` and the standard Linux `power_supply` interfaces instead of the IdeaPad/Legion `VPC2004` EC device. On supported ThinkPads the daemon detects:
+
+* `BAT*/charge_control_start_threshold` and `charge_control_end_threshold` for customizable conservation thresholds
+* `BAT*/charge_behaviour` for `auto`, `inhibit-charge` and `force-discharge` modes
+* `platform_profile` for Quiet/Balanced/Performance power modes
+
+The GUI exposes these as **Charge Control** on the Battery Details page. Controls that are not exposed by `thinkpad_acpi` on these models (Always-On USB, Flip-To-Start, Instant Boot and Fn Lock) remain disabled with an explicit reason instead of a generic VPC error.
+
+`vantage-cli charge --start 75 --end 80 --behaviour auto` can also be used from the terminal.
+
 ---
 
 ## Architecture

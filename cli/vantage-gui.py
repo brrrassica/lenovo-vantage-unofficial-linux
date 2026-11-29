@@ -330,7 +330,13 @@ class VantageGUI(QMainWindow):
         self.ib_combos = []
         self.fs_combos = []
         self.fn_combos = []
-        
+        self.charge_behaviour_combos = []
+
+        self.charge_start_combo = None
+        self.charge_end_combo = None
+        self.btn_apply_charge = None
+        self._charge_pending = False
+
         self.tdp_spins = []
         self.rows = {}
         self._pending = False   # tracks whether unapplied changes exist
@@ -863,7 +869,77 @@ class VantageGUI(QMainWindow):
         bat.currentIndexChanged.connect(self.auto_apply_change)
         self.rows['battery'] = self._create_row("Battery Conservation Mode", "Limits charge to 60-80% to extend battery lifespan.", bat)
         layout.addWidget(self.rows['battery'])
-        
+
+        # ThinkPad EC charge control: unlike VPC2004 boolean conservation,
+        # ThinkPads expose numeric thresholds and a charge behaviour mode.
+        charge_row = QFrame()
+        charge_row.setObjectName("SettingsRow")
+        self.rows['charge_control'] = charge_row
+        charge_outer = QVBoxLayout(charge_row)
+        charge_outer.setContentsMargins(20, 15, 20, 15)
+        charge_outer.setSpacing(10)
+
+        charge_header = QHBoxLayout()
+        charge_title_v = QVBoxLayout()
+        charge_title_v.setSpacing(3)
+        charge_title = QLabel("Charge Control")
+        charge_title.setObjectName("RowTitle")
+        charge_title.setStyleSheet("QLabel { color: #ffffff; font-weight: 600; font-size: 14px; }")
+        charge_sub = QLabel("ThinkPad EC start/stop thresholds and charging behaviour.")
+        charge_sub.setObjectName("RowSubtitle")
+        charge_sub.setStyleSheet("QLabel { color: #a0a0a0; font-size: 12px; }")
+        charge_title_v.addWidget(charge_title)
+        charge_title_v.addWidget(charge_sub)
+        charge_header.addLayout(charge_title_v)
+        charge_header.addStretch()
+        charge_outer.addLayout(charge_header)
+
+        charge_grid = QHBoxLayout()
+        charge_grid.setSpacing(18)
+
+        self.charge_start_combo = QComboBox()
+        self.charge_start_combo.setEditable(False)
+        self.charge_start_combo.addItems([f"{value}%" for value in range(0, 100)])
+        self.charge_start_combo.setFixedWidth(130)
+        self.charge_start_combo.setToolTip("Charging starts when battery drops below this value. 0% disables the start threshold.")
+        self.charge_start_combo.currentIndexChanged.connect(self._on_charge_change)
+
+        self.charge_end_combo = QComboBox()
+        self.charge_end_combo.setEditable(False)
+        self.charge_end_combo.addItems([f"{value}%" for value in range(1, 101)])
+        self.charge_end_combo.setFixedWidth(130)
+        self.charge_end_combo.setToolTip("Charging stops at this value.")
+        self.charge_end_combo.currentIndexChanged.connect(self._on_charge_change)
+
+        for label_text, combo in (("Start below", self.charge_start_combo), ("Stop at", self.charge_end_combo)):
+            col = QVBoxLayout()
+            col.setSpacing(4)
+            lbl = QLabel(label_text)
+            lbl.setStyleSheet("color: #888888; font-size: 11px; font-weight: 600;")
+            col.addWidget(lbl)
+            col.addWidget(combo)
+            charge_grid.addLayout(col)
+
+        behaviour_combo = QComboBox()
+        behaviour_combo.addItems(["Auto", "Inhibit Charge", "Force Discharge"])
+        behaviour_combo.currentIndexChanged.connect(self.auto_apply_change)
+        self.charge_behaviour_combos.append(behaviour_combo)
+        behaviour_col = QVBoxLayout()
+        behaviour_col.setSpacing(4)
+        behaviour_lbl = QLabel("Behaviour")
+        behaviour_lbl.setStyleSheet("color: #888888; font-size: 11px; font-weight: 600;")
+        behaviour_col.addWidget(behaviour_lbl)
+        behaviour_col.addWidget(behaviour_combo)
+        charge_grid.addLayout(behaviour_col)
+
+        self.btn_apply_charge = QPushButton("Apply Thresholds")
+        self.btn_apply_charge.setObjectName("ApplyBtn")
+        self.btn_apply_charge.setEnabled(False)
+        self.btn_apply_charge.clicked.connect(self.apply_charge_control)
+        charge_grid.addWidget(self.btn_apply_charge, alignment=Qt.AlignmentFlag.AlignBottom)
+        charge_outer.addLayout(charge_grid)
+        layout.addWidget(charge_row)
+
         lbl_stats = QLabel("Statistics")
         lbl_stats.setObjectName("SectionTitle")
         layout.addWidget(lbl_stats)
@@ -1054,6 +1130,43 @@ class VantageGUI(QMainWindow):
                 title_lbl.setStyleSheet("QLabel { color: #ffffff; font-weight: 600; font-size: 14px; }")
             if sub_lbl:
                 sub_lbl.setStyleSheet("QLabel { color: #a0a0a0; font-size: 12px; }")
+    def _on_charge_change(self):
+        """Mark custom ThinkPad charge thresholds as pending."""
+        if self.rows.get('charge_control') and self.rows['charge_control'].isEnabled():
+            self._charge_pending = True
+            self._mark_pending()
+
+    def apply_charge_control(self):
+        if not self.rows.get('charge_control') or not self.rows['charge_control'].isEnabled():
+            return
+        if not self.charge_start_combo or not self.charge_end_combo:
+            return
+
+        start = int(self.charge_start_combo.currentText().rstrip("%"))
+        end = int(self.charge_end_combo.currentText().rstrip("%"))
+        if start and start > end:
+            QMessageBox.warning(self, "Charge Control", "Start threshold cannot be higher than end threshold.")
+            return
+
+        try:
+            self.svc.iface.SetChargeThresholds(start, end)
+
+            actual = self.svc.iface.GetChargeThresholds()
+            actual_start = int(actual.get("start", -1))
+            actual_end = int(actual.get("end", -1))
+            if not bool(actual.get("supported", False)) or actual_start != start or actual_end != end:
+                raise RuntimeError(
+                    f"EC did not accept thresholds: requested {start}/{end}, "
+                    f"read back {actual_start}/{actual_end}"
+                )
+
+            self.load_state()
+            self._clear_pending()
+            self.statusBar().showMessage("✓ Charge thresholds applied and verified.", 2000)
+        except Exception as e:
+            QMessageBox.warning(self, "Charge Control Error", str(e))
+            self._mark_pending()
+
     def _on_tdp_toggle(self, checked):
         """Enable/disable TDP spinboxes when the checkbox is toggled."""
         for spin in self.tdp_spins:
@@ -1075,12 +1188,15 @@ class VantageGUI(QMainWindow):
 
     def _clear_pending(self):
         self._pending = False
+        self._charge_pending = False
         self.changes_bar.setVisible(False)
 
     def apply_all(self):
-        """Apply TDP changes (combo changes are auto-applied on selection)."""
+        """Apply TDP/charge changes (combo changes are auto-applied)."""
         if self.tdp_check.isChecked():
             self.apply_tdp()
+        if self._charge_pending:
+            self.apply_charge_control()
         self._clear_pending()
         self.statusBar().showMessage("✓ All changes applied.", 3000)
 
@@ -1114,6 +1230,13 @@ class VantageGUI(QMainWindow):
                 self.svc.iface.SetFlipToStart(sender.currentText() == "On")
             elif sender in self.gpu_combos:
                 self.svc.iface.SetDgpuMode(sender.currentText().lower())
+            elif sender in self.charge_behaviour_combos:
+                mode = {
+                    "Auto": "auto",
+                    "Inhibit Charge": "inhibit-charge",
+                    "Force Discharge": "force-discharge",
+                }[sender.currentText()]
+                self.svc.iface.SetChargeBehaviour(mode)
             elif sender in self.fan_combos:
                 fm = sender.currentText().lower().replace(" ", "_")
                 self.svc.iface.SetFanMode(fm)
@@ -1161,7 +1284,12 @@ class VantageGUI(QMainWindow):
             self.apply_cap(self.rows.get('power_main'), caps.get("power", {}))
             
             self.apply_cap(self.rows.get('battery'), caps.get("battery", {}))
-            
+
+            charge_cap = caps.get("charge_control", {})
+            self.apply_cap(self.rows.get('charge_control'), charge_cap)
+            if self.btn_apply_charge:
+                self.btn_apply_charge.setEnabled(bool(charge_cap.get("supported", False)))
+
             sys_cap = caps.get("system", {})
             self.apply_cap(self.rows.get('fn'), sys_cap)
             self.apply_cap(self.rows.get('ib'), sys_cap)
@@ -1190,6 +1318,24 @@ class VantageGUI(QMainWindow):
         
         try:
             _sync(self.bat_combos, "Conservation" if bool(self.svc.iface.GetConservation()) else "Normal")
+        except: pass
+
+        try:
+            thresholds = self.svc.iface.GetChargeThresholds()
+            if self.charge_start_combo and self.charge_end_combo and bool(thresholds.get("supported", False)):
+                _sync([self.charge_start_combo], f"{int(thresholds.get('start', 0))}%")
+                _sync([self.charge_end_combo], f"{int(thresholds.get('end', 100))}%")
+        except: pass
+
+        try:
+            behaviour = self.svc.iface.GetChargeBehaviour()
+            if bool(behaviour.get("supported", False)):
+                labels = {
+                    "auto": "Auto",
+                    "inhibit-charge": "Inhibit Charge",
+                    "force-discharge": "Force Discharge",
+                }
+                _sync(self.charge_behaviour_combos, labels.get(str(behaviour.get("mode", "")), "Auto"))
         except: pass
 
         try:

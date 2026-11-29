@@ -48,6 +48,16 @@ def main():
     bat_parser = subparsers.add_parser("battery", help="Get or set battery conservation")
     bat_parser.add_argument("state", nargs="?", choices=["on", "off"], help="Set conservation mode")
 
+    # Charge control
+    charge_parser = subparsers.add_parser("charge", help="Get or set ThinkPad charge thresholds/behaviour")
+    charge_parser.add_argument("--start", type=int, help="Start charging below this percent (0-99)")
+    charge_parser.add_argument("--end", type=int, help="Stop charging at this percent (1-100)")
+    charge_parser.add_argument(
+        "--behaviour",
+        choices=["auto", "inhibit-charge", "force-discharge"],
+        help="Set charge behaviour mode",
+    )
+
     # USB
     usb_parser = subparsers.add_parser("usb", help="Get or set USB always-on charging")
     usb_parser.add_argument("state", nargs="?", choices=["on", "off"], help="Set USB charging")
@@ -122,6 +132,52 @@ def main():
             state = bool(svc.GetConservation())
             if args.json: print(json.dumps({"conservation": state}))
             else: print("On" if state else "Off")
+
+    elif args.command == "charge":
+        if (args.start is None) != (args.end is None):
+            charge_parser.error("--start and --end must be supplied together")
+
+        if args.start is not None:
+            svc.SetChargeThresholds(args.start, args.end)
+            if args.json:
+                print(json.dumps({
+                    "status": "success",
+                    "start": args.start,
+                    "end": args.end,
+                }))
+            else:
+                print(f"Charge thresholds set: {args.start}% - {args.end}%")
+
+        if args.behaviour:
+            svc.SetChargeBehaviour(args.behaviour)
+            if args.json:
+                print(json.dumps({"status": "success", "behaviour": args.behaviour}))
+            else:
+                print(f"Charge behaviour set: {args.behaviour}")
+
+        if args.start is None and args.behaviour is None:
+            result = {
+                "backend": str(svc.GetBatteryBackend()),
+                "thresholds": dbus_to_py(svc.GetChargeThresholds()),
+                "behaviour": dbus_to_py(svc.GetChargeBehaviour()),
+            }
+            if args.json:
+                print(json.dumps(result, indent=2))
+            else:
+                thresholds = result["thresholds"]
+                behaviour = result["behaviour"]
+                print(f"Backend:   {result['backend']}")
+                if thresholds.get("supported"):
+                    print(
+                        f"Thresholds: start {thresholds['start']}% / "
+                        f"end {thresholds['end']}%"
+                    )
+                else:
+                    print("Thresholds: unsupported")
+                if behaviour.get("supported"):
+                    print(f"Behaviour:  {behaviour['mode']}")
+                else:
+                    print("Behaviour:  unsupported")
 
     elif args.command == "usb":
         if args.state:
