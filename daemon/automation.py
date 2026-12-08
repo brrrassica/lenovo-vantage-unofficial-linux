@@ -47,6 +47,7 @@ class AutomationEngine:
         return True # Default assume AC if unknown
 
     def apply_rule(self, rule_name):
+        self.rules = self.load_rules()
         rule = self.rules.get(rule_name, {})
         print(f"Applying automation rule: {rule_name} -> {rule}")
         if "power_mode" in rule:
