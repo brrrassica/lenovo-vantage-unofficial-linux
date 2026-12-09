@@ -85,3 +85,13 @@ case $distro in
 esac
 
 echo "Requirements are installed"
+
+# Create the "vantage" group used by the D-Bus policy, and grant the
+# installing user access so the GUI/CLI can talk to the daemon.
+if ! getent group vantage &> /dev/null; then
+    sudo groupadd --system vantage
+fi
+if [ -n "$SUDO_USER" ] && ! id -nG "$SUDO_USER" | grep -qw vantage; then
+    sudo usermod -aG vantage "$SUDO_USER"
+    echo "Added $SUDO_USER to the 'vantage' group (re-login required)."
+fi
