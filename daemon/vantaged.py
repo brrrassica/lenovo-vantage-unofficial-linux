@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import sys
 import os
+import signal
 
 # Add parent dir to path so we can import features and ipc
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -32,12 +33,16 @@ def main():
     engine.start()
 
     loop = GLib.MainLoop()
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, loop.quit)
     try:
         loop.run()
     except KeyboardInterrupt:
+        pass
+    finally:
         print("Exiting...")
         engine.stop()
-        sys.exit(0)
+
+    sys.exit(0)
 
 if __name__ == "__main__":
     if os.geteuid() != 0:
