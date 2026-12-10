@@ -5,7 +5,7 @@
 
 ENABLE_FAN_MODE=1
 
-VPC="/sys/bus/platform/devices/VPC2004\:*"
+VPC="/sys/bus/platform/devices/VPC2004:*"
 
 read_sysfs() {
     for f in $1; do
