@@ -165,6 +165,8 @@ class VantageService(dbus.service.Object):
         for k, v in bat_info.items():
             if isinstance(v, int):
                 info[f"bat_{k}"] = dbus.Int32(v)
+            elif isinstance(v, float):
+                info[f"bat_{k}"] = dbus.Double(v)
             else:
                 info[f"bat_{k}"] = dbus.String(v)
                 
