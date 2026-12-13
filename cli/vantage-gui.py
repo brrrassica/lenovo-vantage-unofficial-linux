@@ -1193,12 +1193,14 @@ class VantageGUI(QMainWindow):
 
     def apply_all(self):
         """Apply TDP/charge changes (combo changes are auto-applied)."""
+        ok = True
         if self.tdp_check.isChecked():
-            self.apply_tdp()
+            ok = self.apply_tdp()
         if self._charge_pending:
             self.apply_charge_control()
-        self._clear_pending()
-        self.statusBar().showMessage("✓ All changes applied.", 3000)
+        if ok:
+            self._clear_pending()
+            self.statusBar().showMessage("✓ All changes applied.", 3000)
 
     def revert_all(self):
         """Reload hardware state and hide the pending bar."""
@@ -1255,17 +1257,23 @@ class VantageGUI(QMainWindow):
         self.load_state()
 
 
-    def apply_tdp(self):
+    def apply_tdp(self) -> bool:
         try:
-            self.svc.iface.SetRyzenTdp(
+            ok = bool(self.svc.iface.SetRyzenTdp(
                 self.tdp_spins[0].value(),
                 self.tdp_spins[1].value(),
                 self.tdp_spins[2].value()
-            )
+            ))
+            if not ok:
+                QMessageBox.warning(self, "TDP", "TDP control unavailable or rejected (ryzenadj?).")
+                self._mark_pending()
+                return False
             self.statusBar().showMessage("✓ TDP limits applied.", 2000)
             self._clear_pending()
+            return True
         except Exception as e:
             QMessageBox.warning(self, "TDP Error", str(e))
+            return False
 
     def load_state(self):
         current = self.stack.currentWidget()
@@ -1356,7 +1364,20 @@ class VantageGUI(QMainWindow):
         
         try:
             gpu_mode = str(self.svc.iface.GetDgpuMode()).lower()
-            _sync(self.gpu_combos, "Integrated" if "integrated" in gpu_mode else "Dedicated" if "dedicated" in gpu_mode or "nvidia" in gpu_mode else "Hybrid")
+            if gpu_mode in ("integrated", "dedicated", "hybrid"):
+                label = {"integrated": "Integrated", "dedicated": "Dedicated", "hybrid": "Hybrid"}[gpu_mode]
+                for c in self.gpu_combos:
+                    c.setEnabled(True)
+                _sync(self.gpu_combos, label)
+            else:
+                # No GPU management tool or unrecognized mode: show no mode
+                # instead of implying Hybrid is active.
+                for c in self.gpu_combos:
+                    c.blockSignals(True)
+                    c.setCurrentIndex(-1)
+                    c.setEnabled(False)
+                    c.blockSignals(False)
+                self.statusBar().showMessage("GPU mode control unavailable.", 3000)
         except: pass
         
         try:
