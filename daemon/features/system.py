@@ -27,7 +27,11 @@ def detect_capabilities() -> dict:
 
 def set_fn_lock(enabled: bool) -> None:
     vpc = get_vpc_path()
-    if vpc and Path(f"{vpc}/fn_lock").exists(): Path(f"{vpc}/fn_lock").write_text("0" if enabled else "1")
+    if not vpc:
+        raise FileNotFoundError("VPC device not found")
+    if not Path(f"{vpc}/fn_lock").exists():
+        raise FileNotFoundError("fn_lock node not found")
+    Path(f"{vpc}/fn_lock").write_text("0" if enabled else "1")
 
 def get_fn_lock() -> bool:
     vpc = get_vpc_path()
@@ -35,7 +39,11 @@ def get_fn_lock() -> bool:
 
 def set_flip_to_start(enabled: bool) -> None:
     vpc = get_vpc_path()
-    if vpc and Path(f"{vpc}/flip_to_start").exists(): Path(f"{vpc}/flip_to_start").write_text("1" if enabled else "0")
+    if not vpc:
+        raise FileNotFoundError("VPC device not found")
+    if not Path(f"{vpc}/flip_to_start").exists():
+        raise FileNotFoundError("flip_to_start node not found")
+    Path(f"{vpc}/flip_to_start").write_text("1" if enabled else "0")
 
 def get_flip_to_start() -> bool:
     vpc = get_vpc_path()
@@ -43,7 +51,11 @@ def get_flip_to_start() -> bool:
 
 def set_instant_boot(enabled: bool) -> None:
     vpc = get_vpc_path()
-    if vpc and Path(f"{vpc}/instant_boot").exists(): Path(f"{vpc}/instant_boot").write_text("1" if enabled else "0")
+    if not vpc:
+        raise FileNotFoundError("VPC device not found")
+    if not Path(f"{vpc}/instant_boot").exists():
+        raise FileNotFoundError("instant_boot node not found")
+    Path(f"{vpc}/instant_boot").write_text("1" if enabled else "0")
 
 def get_instant_boot() -> bool:
     vpc = get_vpc_path()

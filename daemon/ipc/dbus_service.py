@@ -1,5 +1,6 @@
 import dbus
 import dbus.service
+import shutil
 
 class VantageService(dbus.service.Object):
     BUS_NAME = "org.lenovo.Vantage"
@@ -194,12 +195,26 @@ class VantageService(dbus.service.Object):
                 "reason": dbus.String(d.get("reason", ""))
             }, signature='sv')
 
+        bat_cap = cap_bat()
+        usb_ok = bool(bat_cap.get("usb_charging", False))
+        ryzenadj_ok = shutil.which("ryzenadj") is not None
+
         return dbus.Dictionary({
             "power": dict_to_dbus(cap_power()),
+            "ryzenadj": dict_to_dbus({
+                "supported": ryzenadj_ok,
+                "partial": False,
+                "reason": "" if ryzenadj_ok else "ryzenadj binary not found",
+            }),
             "gpu": dict_to_dbus(cap_gpu()),
             "fan": dict_to_dbus(cap_fan()),
-            "battery": dict_to_dbus(cap_bat()),
+            "battery": dict_to_dbus(bat_cap),
             "charge_control": dict_to_dbus(cap_charge()),
+            "usb_charging": dict_to_dbus({
+                "supported": usb_ok,
+                "partial": False,
+                "reason": "" if usb_ok else "VPC usb_charging node not found",
+            }),
             "system": dict_to_dbus(cap_sys()),
             "sensors": dict_to_dbus(cap_sens()),
             "rgb": dict_to_dbus(cap_rgb()),
