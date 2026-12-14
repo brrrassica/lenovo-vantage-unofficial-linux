@@ -5,8 +5,9 @@ class VantageService(dbus.service.Object):
     BUS_NAME = "org.lenovo.Vantage"
     OBJ_PATH = "/org/lenovo/Vantage"
 
-    def __init__(self, bus):
+    def __init__(self, bus, engine=None):
         super().__init__(bus, self.OBJ_PATH)
+        self.engine = engine
 
     @staticmethod
     def _variant_dict(data):
@@ -217,16 +218,12 @@ class VantageService(dbus.service.Object):
 
     @dbus.service.method(BUS_NAME, in_signature="sa{ss}", out_signature="")
     def SetAutomationRule(self, event_name, rule_dict):
-        import json, os
-        from pathlib import Path
-        CONFIG_FILE = "/etc/lenovo-vantage/automation.json"
-        try:
-            rules = json.loads(Path(CONFIG_FILE).read_text()) if Path(CONFIG_FILE).exists() else {}
-            rules[str(event_name)] = {str(k): str(v) for k, v in rule_dict.items()}
-            os.makedirs("/etc/lenovo-vantage", exist_ok=True)
-            Path(CONFIG_FILE).write_text(json.dumps(rules, indent=4))
-        except Exception:
-            pass
+        if self.engine is None:
+            raise dbus.DBusException("Automation engine not initialized")
+        rules = dict(self.engine.rules)
+        rules[str(event_name)] = {str(k): str(v) for k, v in rule_dict.items()}
+        if not self.engine.save_rules(rules):
+            raise dbus.DBusException(f"Failed to save automation rule for {event_name}")
 
     @dbus.service.method(BUS_NAME, in_signature="s", out_signature="a{ss}")
     def GetAutomationRule(self, event_name):

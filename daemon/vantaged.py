@@ -30,6 +30,7 @@ def main():
 
     from automation import AutomationEngine
     engine = AutomationEngine(service)
+    service.engine = engine
     engine.start()
 
     loop = GLib.MainLoop()

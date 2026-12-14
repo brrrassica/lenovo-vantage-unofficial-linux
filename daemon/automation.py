@@ -31,8 +31,10 @@ class AutomationEngine:
             os.makedirs(CONFIG_DIR, exist_ok=True)
             Path(CONFIG_FILE).write_text(json.dumps(rules, indent=4))
             self.rules = rules
+            return True
         except Exception as e:
             print(f"Failed to save automation rules: {e}")
+            return False
 
     def get_ac_state(self):
         try:
