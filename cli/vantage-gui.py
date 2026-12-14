@@ -1302,7 +1302,7 @@ class VantageGUI(QMainWindow):
             self.apply_cap(self.rows.get('fn'), sys_cap)
             self.apply_cap(self.rows.get('ib'), sys_cap)
             self.apply_cap(self.rows.get('fs'), sys_cap)
-            self.apply_cap(self.rows.get('usb'), sys_cap)
+            self.apply_cap(self.rows.get('usb'), caps.get("usb_charging", {}))
             
             self.apply_cap(self.rows.get('gpu_dash'), caps.get("gpu", {}))
             self.apply_cap(self.rows.get('gpu_main'), caps.get("gpu", {}))

@@ -108,21 +108,29 @@ def detect_charge_capabilities() -> dict:
 
 def detect_capabilities() -> dict:
     bat = get_battery_path()
-    if not bat:
-        return {"supported": False, "partial": False, "reason": "Battery not found"}
-
     vpc = get_vpc_path()
-    if vpc and Path(f"{vpc}/conservation_mode").exists():
-        return {"supported": True, "partial": False, "reason": "Battery and VPC available"}
+    conservation = vpc is not None and Path(f"{vpc}/conservation_mode").exists()
+    if not conservation and bat is not None:
+        # ThinkPad EC charge control is the conservation fallback backend.
+        conservation = bool(detect_charge_capabilities()["supported"])
+    usb_charging = vpc is not None and Path(f"{vpc}/usb_charging").exists()
 
-    charge = detect_charge_capabilities()
-    if charge["supported"]:
-        return charge
+    flags = {"conservation": conservation, "usb_charging": usb_charging}
+    if not conservation and not usb_charging:
+        return {
+            "supported": False,
+            "partial": False,
+            "reason": "No battery conservation or USB charging interface",
+            **flags,
+        }
 
+    missing = [name for name, ok in flags.items() if not ok]
     return {
-        "supported": False,
-        "partial": False,
-        "reason": "Battery found; no charge-control EC interface",
+        "supported": True,
+        "partial": bool(missing),
+        "reason": "; ".join(f"{name} control not available" for name in missing)
+                  if missing else "Battery conservation and USB charging available",
+        **flags,
     }
 
 
