@@ -317,7 +317,8 @@ def get_battery_info() -> dict:
     energy_full = read_safe("energy_full") or read_safe("charge_full")
     energy_design = read_safe("energy_full_design") or read_safe("charge_full_design")
 
-    health = round((energy_full / energy_design * 100), 1) if energy_design and energy_full else 0
+    # Always a float so bat_health has a stable D-Bus type (dbus.Double).
+    health = round((energy_full / energy_design * 100), 1) if energy_design and energy_full else 0.0
 
     return {
         "capacity":    read_safe("capacity"),
