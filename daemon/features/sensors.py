@@ -7,7 +7,9 @@ def detect_capabilities() -> dict:
     has_hwmon = len(glob.glob("/sys/class/hwmon/hwmon*")) > 0
     return {
         "supported": has_hwmon,
-        "partial": not has_hwmon,
+        # hwmon is an all-or-nothing capability; partial is reserved for
+        # "some, but not all" and must never be true when unsupported.
+        "partial": False,
         "reason": "hwmon available" if has_hwmon else "hwmon unavailable"
     }
 

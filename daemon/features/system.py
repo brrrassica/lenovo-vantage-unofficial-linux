@@ -12,7 +12,12 @@ def detect_capabilities() -> dict:
         if Path(f"{vpc}/fn_lock").exists(): res["fn_lock"] = True
         if Path(f"{vpc}/flip_to_start").exists(): res["flip_to_start"] = True
         if Path(f"{vpc}/instant_boot").exists(): res["instant_boot"] = True
-        return {"supported": any(res.values()), "partial": not all(res.values()), "reason": str(res)}
+        supported = any(res.values())
+        return {
+            "supported": supported,
+            "partial": supported and not all(res.values()),
+            "reason": str(res),
+        }
     if Path("/sys/devices/platform/thinkpad_acpi").exists():
         return {
             "supported": False,

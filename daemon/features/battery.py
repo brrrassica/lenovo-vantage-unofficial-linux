@@ -3,7 +3,7 @@ from pathlib import Path
 
 VPC_GLOB = "/sys/bus/platform/devices/VPC2004:*"
 THINKPAD_BASE = Path("/sys/devices/platform/thinkpad_acpi")
-BATTERY_NAMES = ("BAT0", "BAT1", "BATT")
+POWER_SUPPLY_BASE = "/sys/class/power_supply"
 
 # Generic power_supply ABI first, legacy ThinkPad aliases second.
 START_THRESHOLD_FILES = ("charge_control_start_threshold", "charge_start_threshold")
@@ -25,9 +25,23 @@ def get_vpc_path():
 
 
 def get_battery_path():
-    for bat in BATTERY_NAMES:
-        if Path(f"/sys/class/power_supply/{bat}").exists():
-            return f"/sys/class/power_supply/{bat}"
+    """Return the first battery power_supply, whatever it enumerates as."""
+    base = Path(POWER_SUPPLY_BASE)
+    try:
+        supplies = sorted(base.iterdir())
+    except OSError:
+        return None
+    # Explicit BAT* names first for compatibility, then any supply that
+    # reports type "Battery" (covers e.g. CMB0 on some models).
+    for supply in supplies:
+        if supply.name.startswith("BAT"):
+            return str(supply)
+    for supply in supplies:
+        try:
+            if (supply / "type").read_text().strip().lower() == "battery":
+                return str(supply)
+        except OSError:
+            continue
     return None
 
 
@@ -107,11 +121,12 @@ def detect_charge_capabilities() -> dict:
 
 
 def detect_capabilities() -> dict:
-    bat = get_battery_path()
     vpc = get_vpc_path()
     conservation = vpc is not None and Path(f"{vpc}/conservation_mode").exists()
-    if not conservation and bat is not None:
+    if not conservation:
         # ThinkPad EC charge control is the conservation fallback backend.
+        # Support is gated on the control nodes the setters use, never on
+        # how the battery itself enumerates.
         conservation = bool(detect_charge_capabilities()["supported"])
     usb_charging = vpc is not None and Path(f"{vpc}/usb_charging").exists()
 
