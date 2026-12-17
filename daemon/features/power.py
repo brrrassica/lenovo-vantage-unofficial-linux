@@ -20,24 +20,33 @@ def detect_capabilities() -> dict:
         return {"supported": True, "partial": True, "reason": "Only one layer of power control available"}
     return {"supported": False, "partial": False, "reason": "No power control available"}
 
-def set_power_mode(mode: str) -> None:
+def set_power_mode(mode: str) -> bool:
     """Map LLT power mode names to Linux platform_profile and sync with power-profiles-daemon."""
     profile = PROFILE_MAP.get(mode.lower())
     if not profile:
         raise ValueError(f"Unknown mode: {mode}")
-    
-    try:
-        if Path(PLATFORM_PROFILE).exists():
-            Path(PLATFORM_PROFILE).write_text(profile)
-    except Exception:
-        pass
-        
-    if shutil.which("powerprofilesctl"):
+
+    applied = False
+    if Path(PLATFORM_PROFILE).exists():
         try:
-            ppd_mode = "power-saver" if profile == "low-power" else profile
+            Path(PLATFORM_PROFILE).write_text(profile)
+            applied = True
+        except Exception as e:
+            print(f"Failed to write {PLATFORM_PROFILE}: {e}")
+            return False
+
+    if shutil.which("powerprofilesctl"):
+        ppd_mode = "power-saver" if profile == "low-power" else profile
+        try:
             subprocess.run(["powerprofilesctl", "set", ppd_mode], check=True)
-        except Exception:
-            pass
+            applied = True
+        except (subprocess.CalledProcessError, FileNotFoundError) as e:
+            print(f"powerprofilesctl failed to set {ppd_mode!r}: {e}")
+            return False
+
+    if not applied:
+        print("No power control layer available; cannot set power mode")
+    return applied
 
 def get_power_mode() -> str:
     try:

@@ -1221,7 +1221,11 @@ class VantageGUI(QMainWindow):
         try:
             if sender in self.pm_combos:
                 pm = "balanced" if sender.currentText() == "Balance" else sender.currentText().lower()
-                self.svc.iface.SetPowerMode(pm)
+                if not bool(self.svc.iface.SetPowerMode(pm)):
+                    errors.append(
+                        "Failed to set power mode "
+                        "(sysfs write or power-profiles-daemon rejected it)."
+                    )
             elif sender in self.bat_combos:
                 self.svc.iface.SetConservation(sender.currentText() == "Conservation")
             elif sender in self.usb_combos:

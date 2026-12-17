@@ -107,8 +107,20 @@ def main():
 
     if args.command == "power":
         if args.mode:
-            svc.SetPowerMode(args.mode)
-            if args.json: print(json.dumps({"status": "success", "power_mode": args.mode}))
+            try:
+                success = bool(svc.SetPowerMode(args.mode))
+            except Exception as e:
+                if args.json: print(json.dumps({"status": "error", "message": str(e)}))
+                else: print(f"Failed to set power mode: {e}", file=sys.stderr)
+                sys.exit(1)
+            if success:
+                if args.json: print(json.dumps({"status": "success", "power_mode": args.mode}))
+                else: print("Power mode set successfully.")
+            else:
+                msg = "Failed to set power mode. No power control layer accepted the change."
+                if args.json: print(json.dumps({"status": "error", "message": msg}))
+                else: print(msg, file=sys.stderr)
+                sys.exit(1)
         else:
             mode = str(svc.GetPowerMode())
             if args.json: print(json.dumps({"power_mode": mode}))

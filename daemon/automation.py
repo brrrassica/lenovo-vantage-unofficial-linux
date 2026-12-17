@@ -55,7 +55,8 @@ class AutomationEngine:
         if "power_mode" in rule:
             try: 
                 from features.power import set_power_mode
-                set_power_mode(rule["power_mode"])
+                if not set_power_mode(rule["power_mode"]):
+                    print(f"Auto-Power error: could not apply {rule['power_mode']!r} (no power control layer?)")
             except Exception as e: print(f"Auto-Power error: {e}")
         if "fan_mode" in rule:
             try: 

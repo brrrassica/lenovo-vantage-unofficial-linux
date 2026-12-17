@@ -29,10 +29,10 @@ class VantageService(dbus.service.Object):
                 converted[str(key)] = dbus.String(str(value))
         return dbus.Dictionary(converted, signature="sv")
 
-    @dbus.service.method(BUS_NAME, in_signature="s", out_signature="")
+    @dbus.service.method(BUS_NAME, in_signature="s", out_signature="b")
     def SetPowerMode(self, mode):
         from features.power import set_power_mode
-        set_power_mode(str(mode))
+        return bool(set_power_mode(str(mode)))
 
     @dbus.service.method(BUS_NAME, in_signature="", out_signature="s")
     def GetPowerMode(self):
