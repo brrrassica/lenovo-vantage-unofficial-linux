@@ -1231,7 +1231,11 @@ class VantageGUI(QMainWindow):
             elif sender in self.fs_combos:
                 self.svc.iface.SetFlipToStart(sender.currentText() == "On")
             elif sender in self.gpu_combos:
-                self.svc.iface.SetDgpuMode(sender.currentText().lower())
+                if not bool(self.svc.iface.SetDgpuMode(sender.currentText().lower())):
+                    errors.append(
+                        "No GPU management tool available "
+                        "(install supergfxctl or optimus-manager)."
+                    )
             elif sender in self.charge_behaviour_combos:
                 mode = {
                     "Auto": "auto",

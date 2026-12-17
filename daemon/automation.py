@@ -65,7 +65,8 @@ class AutomationEngine:
         if "gpu_mode" in rule:
             try: 
                 from features.gpu import set_dgpu_mode
-                set_dgpu_mode(rule["gpu_mode"])
+                if not set_dgpu_mode(rule["gpu_mode"]):
+                    print(f"Auto-GPU error: could not apply {rule['gpu_mode']!r} (no GPU management tool?)")
             except Exception as e: print(f"Auto-GPU error: {e}")
 
     def _monitor_loop(self):

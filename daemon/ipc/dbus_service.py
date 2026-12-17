@@ -140,10 +140,10 @@ class VantageService(dbus.service.Object):
             "supported": dbus.Boolean(tdp["supported"])
         }, signature='sv')
 
-    @dbus.service.method(BUS_NAME, in_signature="s", out_signature="")
+    @dbus.service.method(BUS_NAME, in_signature="s", out_signature="b")
     def SetDgpuMode(self, mode):
         from features.gpu import set_dgpu_mode
-        set_dgpu_mode(str(mode))
+        return bool(set_dgpu_mode(str(mode)))
 
     @dbus.service.method(BUS_NAME, in_signature="", out_signature="s")
     def GetDgpuMode(self):

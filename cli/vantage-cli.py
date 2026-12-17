@@ -202,11 +202,19 @@ def main():
     elif args.command == "gpu":
         if args.mode:
             try:
-                svc.SetDgpuMode(args.mode)
-                if args.json: print(json.dumps({"status": "success", "gpu_mode": args.mode}))
+                success = bool(svc.SetDgpuMode(args.mode))
             except Exception as e:
                 if args.json: print(json.dumps({"status": "error", "message": str(e)}))
-                else: print(f"Failed to toggle dGPU mode: {e}")
+                else: print(f"Failed to toggle dGPU mode: {e}", file=sys.stderr)
+                sys.exit(1)
+            if success:
+                if args.json: print(json.dumps({"status": "success", "gpu_mode": args.mode}))
+                else: print("dGPU mode set successfully.")
+            else:
+                msg = "Failed to set dGPU mode. Is supergfxctl or optimus-manager installed?"
+                if args.json: print(json.dumps({"status": "error", "message": msg}))
+                else: print(msg, file=sys.stderr)
+                sys.exit(1)
         else:
             mode = str(svc.GetDgpuMode())
             if args.json: print(json.dumps({"gpu_mode": mode}))

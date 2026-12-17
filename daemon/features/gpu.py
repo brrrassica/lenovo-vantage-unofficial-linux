@@ -22,14 +22,30 @@ def get_dgpu_mode() -> str:
         return "unknown"
     return "disabled"
 
-def set_dgpu_mode(mode: str) -> None:
+VALID_DGPU_MODES = ("integrated", "hybrid", "dedicated")
+
+def set_dgpu_mode(mode: str) -> bool:
     caps = detect_capabilities()
-    if caps["tool"] == "supergfxctl":
-        subprocess.run(["supergfxctl", "-m", mode.capitalize()], check=True)
-    elif caps["tool"] == "optimus-manager":
-        if mode == "dedicated":
-            subprocess.run(["optimus-manager", "--switch", "nvidia"], check=True)
-        elif mode == "integrated":
-            subprocess.run(["optimus-manager", "--switch", "integrated"], check=True)
-        elif mode == "hybrid":
-            subprocess.run(["optimus-manager", "--switch", "hybrid"], check=True)
+    tool = caps["tool"]
+    if tool == "supergfxctl":
+        try:
+            subprocess.run(["supergfxctl", "-m", str(mode).capitalize()], check=True)
+            return True
+        except (subprocess.CalledProcessError, FileNotFoundError) as e:
+            print(f"supergfxctl failed to set mode {mode!r}: {e}")
+            return False
+    if tool == "optimus-manager":
+        mode = str(mode).lower()
+        if mode not in VALID_DGPU_MODES:
+            raise ValueError(f"Unsupported dGPU mode {mode!r} for optimus-manager")
+        target = "nvidia" if mode == "dedicated" else mode
+        try:
+            subprocess.run(["optimus-manager", "--switch", target], check=True)
+            return True
+        except (subprocess.CalledProcessError, FileNotFoundError) as e:
+            print(f"optimus-manager failed to switch to {mode!r}: {e}")
+            return False
+    # No GPU management tool available: report failure instead of silently
+    # dropping the request.
+    print("No GPU management tool available; cannot set dGPU mode")
+    return False
