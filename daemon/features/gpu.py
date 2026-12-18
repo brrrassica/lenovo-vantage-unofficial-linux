@@ -12,7 +12,11 @@ def get_dgpu_mode() -> str:
     caps = detect_capabilities()
     if caps["tool"] == "supergfxctl":
         res = subprocess.run(["supergfxctl", "-g"], capture_output=True, text=True)
-        return res.stdout.strip().lower()
+        mode = res.stdout.strip().lower()
+        if mode in ("asusmuxdgpu", "vfio"): return "dedicated"
+        if mode == "integrated": return "integrated"
+        if mode == "hybrid": return "hybrid"
+        return "unknown"
     elif caps["tool"] == "optimus-manager":
         res = subprocess.run(["optimus-manager", "--print-mode"], capture_output=True, text=True)
         mode = res.stdout.strip().lower()
@@ -24,12 +28,18 @@ def get_dgpu_mode() -> str:
 
 VALID_DGPU_MODES = ("integrated", "hybrid", "dedicated")
 
+# supergfxctl has no "Dedicated" mode; the dGPU-only profile is AsusMuxDgpu.
+SUPERGXCTL_MODE_MAP = {"integrated": "Integrated", "hybrid": "Hybrid", "dedicated": "AsusMuxDgpu"}
+
 def set_dgpu_mode(mode: str) -> bool:
     caps = detect_capabilities()
     tool = caps["tool"]
     if tool == "supergfxctl":
+        mode = str(mode).lower()
+        if mode not in SUPERGXCTL_MODE_MAP:
+            raise ValueError(f"Unsupported dGPU mode {mode!r} for supergfxctl")
         try:
-            subprocess.run(["supergfxctl", "-m", str(mode).capitalize()], check=True)
+            subprocess.run(["supergfxctl", "-m", SUPERGXCTL_MODE_MAP[mode]], check=True)
             return True
         except (subprocess.CalledProcessError, FileNotFoundError) as e:
             print(f"supergfxctl failed to set mode {mode!r}: {e}")
