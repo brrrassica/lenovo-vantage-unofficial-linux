@@ -2,6 +2,13 @@ import dbus
 import dbus.service
 import shutil
 
+# Sane bounds for root-level hardware writes, enforced before any
+# hardware-facing tool is invoked.
+TDP_MIN_MW = 5000
+TDP_MAX_MW = 120000
+CLOCK_OFFSET_MIN = -200
+CLOCK_OFFSET_MAX = 200
+
 class VantageService(dbus.service.Object):
     BUS_NAME = "org.lenovo.Vantage"
     OBJ_PATH = "/org/lenovo/Vantage"
@@ -127,7 +134,14 @@ class VantageService(dbus.service.Object):
     @dbus.service.method(BUS_NAME, in_signature="iii", out_signature="b")
     def SetRyzenTdp(self, stapm, fast, slow):
         from features.power import set_ryzen_tdp
-        return set_ryzen_tdp(int(stapm), int(fast), int(slow))
+        values = (int(stapm), int(fast), int(slow))
+        for name, value in zip(("stapm", "fast", "slow"), values):
+            if not (TDP_MIN_MW <= value <= TDP_MAX_MW):
+                raise ValueError(
+                    f"{name} TDP {value} mW out of range "
+                    f"({TDP_MIN_MW}-{TDP_MAX_MW} mW)"
+                )
+        return set_ryzen_tdp(*values)
 
     @dbus.service.method(BUS_NAME, in_signature="", out_signature="a{sv}")
     def GetRyzenTdp(self):
@@ -224,7 +238,14 @@ class VantageService(dbus.service.Object):
     @dbus.service.method(BUS_NAME, in_signature="ii", out_signature="b")
     def SetGpuClocks(self, core, mem):
         from features.overclock import set_gpu_clocks
-        return set_gpu_clocks(int(core), int(mem))
+        core, mem = int(core), int(mem)
+        for name, value in (("core", core), ("memory", mem)):
+            if not (CLOCK_OFFSET_MIN <= value <= CLOCK_OFFSET_MAX):
+                raise ValueError(
+                    f"{name} clock offset {value} MHz out of range "
+                    f"({CLOCK_OFFSET_MIN}-{CLOCK_OFFSET_MAX} MHz)"
+                )
+        return set_gpu_clocks(core, mem)
 
     @dbus.service.method(BUS_NAME, in_signature="ss", out_signature="")
     def SetRgbMode(self, mode, color):
