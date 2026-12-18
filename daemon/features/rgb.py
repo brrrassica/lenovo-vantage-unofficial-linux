@@ -4,11 +4,13 @@ import shutil
 def detect_capabilities() -> dict:
     if shutil.which("openrgb"):
         try:
-            res = subprocess.run(["openrgb", "--list-devices"], capture_output=True, text=True)
+            res = subprocess.run(["openrgb", "--list-devices"], capture_output=True, text=True, timeout=5)
             if "No devices found" not in res.stdout and len(res.stdout.strip()) > 0:
                 return {"supported": True, "partial": False, "reason": "OpenRGB devices found"}
             else:
                 return {"supported": False, "partial": False, "reason": "OpenRGB installed but no devices found"}
+        except subprocess.TimeoutExpired:
+            return {"supported": False, "partial": False, "reason": "OpenRGB command timed out"}
         except Exception:
             return {"supported": False, "partial": False, "reason": "OpenRGB command failed"}
     return {"supported": False, "partial": False, "reason": "openrgb not installed"}
@@ -31,7 +33,10 @@ def set_rgb_mode(mode: str, color: str = None) -> bool:
         cmd.extend(["-m", "static", "-c", "00FF00"]) # default green
         
     try:
-        subprocess.run(cmd, check=True)
+        subprocess.run(cmd, check=True, timeout=5)
         return True
     except subprocess.CalledProcessError:
+        return False
+    except subprocess.TimeoutExpired:
+        print("openrgb timed out; RGB mode not applied")
         return False

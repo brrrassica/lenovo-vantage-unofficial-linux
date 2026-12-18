@@ -14,8 +14,11 @@ def set_gpu_clocks(core_offset: int, mem_offset: int) -> bool:
     if not shutil.which("nvidia-settings"):
         return False
     try:
-        subprocess.run(["nvidia-settings", "-a", f"[gpu:0]/GPUGraphicsClockOffset[3]={core_offset}"], check=True)
-        subprocess.run(["nvidia-settings", "-a", f"[gpu:0]/GPUMemoryTransferRateOffset[3]={mem_offset}"], check=True)
+        subprocess.run(["nvidia-settings", "-a", f"[gpu:0]/GPUGraphicsClockOffset[3]={core_offset}"], check=True, timeout=5)
+        subprocess.run(["nvidia-settings", "-a", f"[gpu:0]/GPUMemoryTransferRateOffset[3]={mem_offset}"], check=True, timeout=5)
         return True
-    except Exception:
+    except subprocess.CalledProcessError:
+        return False
+    except subprocess.TimeoutExpired:
+        print("nvidia-settings timed out; clock offsets not applied")
         return False

@@ -38,9 +38,9 @@ def set_power_mode(mode: str) -> bool:
     if shutil.which("powerprofilesctl"):
         ppd_mode = "power-saver" if profile == "low-power" else profile
         try:
-            subprocess.run(["powerprofilesctl", "set", ppd_mode], check=True)
+            subprocess.run(["powerprofilesctl", "set", ppd_mode], check=True, timeout=5)
             applied = True
-        except (subprocess.CalledProcessError, FileNotFoundError) as e:
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError) as e:
             print(f"powerprofilesctl failed to set {ppd_mode!r}: {e}")
             return False
 
@@ -55,7 +55,7 @@ def get_power_mode() -> str:
             rev = {v: k for k, v in PROFILE_MAP.items()}
             return rev.get(raw, raw).capitalize()
         elif shutil.which("powerprofilesctl"):
-            res = subprocess.run(["powerprofilesctl", "get"], capture_output=True, text=True)
+            res = subprocess.run(["powerprofilesctl", "get"], capture_output=True, text=True, timeout=5)
             raw = res.stdout.strip()
             if raw == "power-saver": raw = "low-power"
             rev = {v: k for k, v in PROFILE_MAP.items()}
@@ -73,16 +73,19 @@ def set_ryzen_tdp(stapm_limit_mw: int, fast_limit_mw: int, slow_limit_mw: int) -
             f"--stapm-limit={stapm_limit_mw}",
             f"--fast-limit={fast_limit_mw}",
             f"--slow-limit={slow_limit_mw}",
-        ], check=True, capture_output=True)
+        ], check=True, capture_output=True, timeout=5)
         return True
     except subprocess.CalledProcessError:
+        return False
+    except subprocess.TimeoutExpired:
+        print("ryzenadj timed out; TDP not applied")
         return False
 
 def get_ryzen_tdp() -> dict:
     if not shutil.which("ryzenadj"):
         return {"stapm": 45000, "fast": 45000, "slow": 45000, "supported": False}
     try:
-        res = subprocess.run(["ryzenadj", "-i"], check=True, capture_output=True, text=True)
+        res = subprocess.run(["ryzenadj", "-i"], check=True, capture_output=True, text=True, timeout=5)
         out = res.stdout.upper()
         
         def extract_limit(key, default):
