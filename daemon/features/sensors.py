@@ -33,12 +33,32 @@ def get_cpu_temp() -> float:
     return raw / 1000.0 if raw else 0.0
 
 def get_gpu_temp() -> float:
-    """Returns GPU edge temp in °C, preferring dGPU if available."""
-    raw_dgpu = read_hwmon("nouveau", "temp1_input")
-    if raw_dgpu:
-        return raw_dgpu / 1000.0
+    """Returns GPU temp in °C, preferring the dGPU if available."""
+    # Proprietary NVIDIA driver first: it is the primary target of this
+    # project's GPU features (nvidia-smi usage, nvidia-settings clocks)
+    # and its hwmon chip is named "nvidia", not "nouveau".
+    for name in ("nvidia", "nouveau"):
+        raw = read_hwmon(name, "temp1_input")
+        if raw:
+            return raw / 1000.0
     raw_igpu = read_hwmon("amdgpu", "temp1_input")
-    return raw_igpu / 1000.0 if raw_igpu else 0.0
+    if raw_igpu:
+        return raw_igpu / 1000.0
+    # Fallback consistent with get_gpu_usage(): proprietary driver
+    # without an exposed hwmon chip.
+    try:
+        if shutil.which("nvidia-smi"):
+            res = subprocess.run(
+                ["nvidia-smi", "--query-gpu=temperature.gpu", "--format=csv,noheader,nounits"],
+                capture_output=True, text=True, timeout=2,
+            )
+            return float(res.stdout.strip())
+    except (subprocess.TimeoutExpired, ValueError):
+        # A hung nvidia-smi must never block the daemon's GLib/D-Bus loop.
+        pass
+    except Exception:
+        pass
+    return 0.0
 
 def get_cpu_usage() -> float:
     try:
