@@ -3,7 +3,12 @@
 install:
 	chmod +x ./install.sh
 	./install.sh 
-	cp ./icon.png /usr/share/icons/hicolor/scalable/apps/vantage.png
+	# Install GUI resources (create destination dirs first: minimal or
+	# custom-prefix systems may not have them)
+	mkdir -p /usr/share/icons/hicolor/256x256/apps /usr/share/applications
+	cp ./icon.png /usr/share/icons/hicolor/256x256/apps/vantage.png
+	# Remove the legacy PNG installed under scalable/ (reserved for SVG)
+	rm -f /usr/share/icons/hicolor/scalable/apps/vantage.png
 	cp ./vantage.desktop /usr/share/applications/vantage.desktop
 	cp ./vantage.sh /usr/bin/vantage
 	chmod a+rx /usr/bin/vantage
@@ -16,6 +21,7 @@ install:
 	cp ./cli/vantage-gui.py /usr/bin/vantage-gui
 	chmod a+rx /usr/bin/vantage-gui
 	# Install D-Bus config and Systemd service
+	mkdir -p /etc/dbus-1/system.d /usr/lib/systemd/system
 	cp ./dbus/org.lenovo.Vantage.conf /etc/dbus-1/system.d/
 	cp ./systemd/vantaged.service /usr/lib/systemd/system/
 	systemctl daemon-reload
@@ -23,6 +29,7 @@ install:
 
 uninstall:
 	systemctl disable --now vantaged.service || true
+	rm -f /usr/share/icons/hicolor/256x256/apps/vantage.png
 	rm -f /usr/share/icons/hicolor/scalable/apps/vantage.png
 	rm -f /usr/share/applications/vantage.desktop
 	rm -f /usr/bin/vantage
