@@ -53,8 +53,11 @@ def get_cpu_usage() -> float:
 def get_gpu_usage() -> float:
     try:
         if shutil.which("nvidia-smi"):
-            res = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"], capture_output=True, text=True)
+            res = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=2)
             return float(res.stdout.strip())
+    except subprocess.TimeoutExpired:
+        # A hung nvidia-smi must never block the daemon's GLib/D-Bus loop.
+        pass
     except Exception:
         pass
     return 0.0
