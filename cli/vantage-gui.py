@@ -1231,9 +1231,17 @@ class VantageGUI(QMainWindow):
             elif sender in self.usb_combos:
                 self.svc.iface.SetUsbCharging(sender.currentText() == "On")
             elif sender in self.ib_combos:
-                self.svc.iface.SetInstantBoot(sender.currentText() == "On")
+                if not self.svc.iface.SetInstantBoot(sender.currentText() == "On"):
+                    errors.append(
+                        "Failed to set Instant Boot "
+                        "(VPC instant_boot interface missing or write rejected)."
+                    )
             elif sender in self.fs_combos:
-                self.svc.iface.SetFlipToStart(sender.currentText() == "On")
+                if not self.svc.iface.SetFlipToStart(sender.currentText() == "On"):
+                    errors.append(
+                        "Failed to set Flip To Start "
+                        "(VPC flip_to_start interface missing or write rejected)."
+                    )
             elif sender in self.gpu_combos:
                 if not bool(self.svc.iface.SetDgpuMode(sender.currentText().lower())):
                     errors.append(
@@ -1251,7 +1259,11 @@ class VantageGUI(QMainWindow):
                 fm = sender.currentText().lower().replace(" ", "_")
                 self.svc.iface.SetFanMode(fm)
             elif sender in self.fn_combos:
-                self.svc.iface.SetFnLock(sender.currentText() == "On")
+                if not self.svc.iface.SetFnLock(sender.currentText() == "On"):
+                    errors.append(
+                        "Failed to set Fn Lock "
+                        "(VPC fn_lock interface missing or write rejected)."
+                    )
         except Exception as e:
             errors.append(str(e))
             self._mark_pending()  # show bar so user can retry

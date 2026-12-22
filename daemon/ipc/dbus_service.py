@@ -101,30 +101,30 @@ class VantageService(dbus.service.Object):
         from features.battery import get_usb_charging
         return get_usb_charging()
 
-    @dbus.service.method(BUS_NAME, in_signature="b", out_signature="")
+    @dbus.service.method(BUS_NAME, in_signature="b", out_signature="b")
     def SetFnLock(self, state):
         from features.system import set_fn_lock
-        set_fn_lock(bool(state))
+        return set_fn_lock(bool(state))
 
     @dbus.service.method(BUS_NAME, in_signature="", out_signature="b")
     def GetFnLock(self):
         from features.system import get_fn_lock
         return bool(get_fn_lock())
 
-    @dbus.service.method(BUS_NAME, in_signature="b", out_signature="")
+    @dbus.service.method(BUS_NAME, in_signature="b", out_signature="b")
     def SetFlipToStart(self, state):
         from features.system import set_flip_to_start
-        set_flip_to_start(bool(state))
+        return set_flip_to_start(bool(state))
 
     @dbus.service.method(BUS_NAME, in_signature="", out_signature="b")
     def GetFlipToStart(self):
         from features.system import get_flip_to_start
         return bool(get_flip_to_start())
 
-    @dbus.service.method(BUS_NAME, in_signature="b", out_signature="")
+    @dbus.service.method(BUS_NAME, in_signature="b", out_signature="b")
     def SetInstantBoot(self, state):
         from features.system import set_instant_boot
-        set_instant_boot(bool(state))
+        return set_instant_boot(bool(state))
 
     @dbus.service.method(BUS_NAME, in_signature="", out_signature="b")
     def GetInstantBoot(self):

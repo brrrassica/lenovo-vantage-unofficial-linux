@@ -204,8 +204,19 @@ def main():
     elif args.command == "fnlock":
         if args.state:
             state_bool = args.state == "on"
-            svc.SetFnLock(state_bool)
-            if args.json: print(json.dumps({"status": "success", "fn_lock": state_bool}))
+            try:
+                success = bool(svc.SetFnLock(state_bool))
+            except Exception as e:
+                if args.json: print(json.dumps({"status": "error", "message": str(e)}))
+                else: print(f"Failed to set Fn Lock: {e}", file=sys.stderr)
+                sys.exit(1)
+            if success:
+                if args.json: print(json.dumps({"status": "success", "fn_lock": state_bool}))
+            else:
+                msg = "Failed to set Fn Lock. Is this a Lenovo VPC laptop with an fn_lock node?"
+                if args.json: print(json.dumps({"status": "error", "message": msg}))
+                else: print(msg, file=sys.stderr)
+                sys.exit(1)
         else:
             state = bool(svc.GetFnLock())
             if args.json: print(json.dumps({"fn_lock": state}))
