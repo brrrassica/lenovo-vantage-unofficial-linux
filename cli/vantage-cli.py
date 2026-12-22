@@ -256,8 +256,14 @@ def main():
             print(f"{'Battery:':<12} {sensors.get('bat_capacity', 0)}% ({sensors.get('bat_status', 'Unknown')})")
 
     elif args.command == "rgb":
-        svc.SetRgbMode(args.mode, args.color)
-        if args.json: print(json.dumps({"status": "success"}))
+        success = svc.SetRgbMode(args.mode, args.color)
+        if args.json:
+            print(json.dumps({"status": "success" if success else "error"}))
+        else:
+            if success:
+                print("RGB mode applied successfully.")
+            else:
+                print("Failed to set RGB mode. Is openrgb installed and working?", file=sys.stderr)
 
     elif args.command == "automation":
         if args.power or args.gpu:

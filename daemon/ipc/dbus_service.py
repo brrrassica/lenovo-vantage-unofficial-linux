@@ -247,10 +247,10 @@ class VantageService(dbus.service.Object):
                 )
         return set_gpu_clocks(core, mem)
 
-    @dbus.service.method(BUS_NAME, in_signature="ss", out_signature="")
+    @dbus.service.method(BUS_NAME, in_signature="ss", out_signature="b")
     def SetRgbMode(self, mode, color):
         from features.rgb import set_rgb_mode
-        set_rgb_mode(str(mode), str(color))
+        return set_rgb_mode(str(mode), str(color))
 
     @dbus.service.method(BUS_NAME, in_signature="sa{ss}", out_signature="")
     def SetAutomationRule(self, event_name, rule_dict):

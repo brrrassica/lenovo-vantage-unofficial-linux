@@ -1450,14 +1450,17 @@ class VantageGUI(QMainWindow):
             pass
             
         if hasattr(self, 'bat_labels'):
-            binfo = get_battery_info()
-            for k, lbl in self.bat_labels.items():
-                if k in binfo:
-                    val = binfo[k]
-                    if val != "N/A":
-                        if k in ["current", "full", "design"]: val = str(int(val)//1000) + " mAh/mWh"
-                        elif k == "percent": val += "%"
-                    lbl.setText(val)
+            try:
+                binfo = get_battery_info()
+                for k, lbl in self.bat_labels.items():
+                    if k in binfo:
+                        val = binfo[k]
+                        if val != "N/A":
+                            if k in ["current", "full", "design"]: val = str(int(val)//1000) + " mAh/mWh" if str(val).isdigit() else "N/A"
+                            elif k == "percent": val += "%"
+                        lbl.setText(val)
+            except Exception:
+                pass
 
 def main():
     # Enforce native Wayland/X11 scaling and session management across all DEs
