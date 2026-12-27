@@ -247,11 +247,13 @@ def main():
         success = svc.SetRyzenTdp(args.stapm, args.fast, args.slow)
         if args.json:
             print(json.dumps({"status": "success" if success else "error"}))
+            if not success: sys.exit(1)
         else:
             if success:
                 print("TDP limits applied successfully.")
             else:
                 print("Failed to apply TDP limits. Is ryzenadj installed?", file=sys.stderr)
+                sys.exit(1)
 
     elif args.command == "sensors":
         raw_sensors = svc.GetSensors()
@@ -295,8 +297,12 @@ def main():
             if args.json: print(json.dumps({"status": "success"}))
             else: print("GPU Overclock applied successfully.")
         else:
-            if args.json: print(json.dumps({"status": "error", "message": "Failed to apply GPU Overclock."}))
-            else: print("Failed to apply GPU Overclock. Is nvidia-settings installed and Coolbits enabled?", file=sys.stderr)
+            if args.json:
+                print(json.dumps({"status": "error", "message": "Failed to apply GPU Overclock."}))
+                sys.exit(1)
+            else:
+                print("Failed to apply GPU Overclock. Is nvidia-settings installed and Coolbits enabled?", file=sys.stderr)
+                sys.exit(1)
 
     elif args.command == "capabilities":
         raw_caps = svc.GetAllCapabilities()
