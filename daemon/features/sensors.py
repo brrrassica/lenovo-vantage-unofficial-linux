@@ -89,3 +89,17 @@ def get_fan_rpm() -> int:
             return raw
     return 0
 
+def get_gpu_fan_rpm() -> int | None:
+    """Second fan (typically the GPU fan on dual-fan layouts).
+
+    Returns None when the machine exposes no second fan hwmon attribute,
+    so GetSensors can omit the key and the GUI can avoid presenting the
+    CPU fan reading as a separate GPU fan (issue #58). A present but
+    stopped fan reads 0.
+    """
+    for name in ["ideapad", "thinkpad", "legion", "asus"]:
+        raw = read_hwmon(name, "fan2_input")
+        if raw is not None:
+            return raw
+    return None
+

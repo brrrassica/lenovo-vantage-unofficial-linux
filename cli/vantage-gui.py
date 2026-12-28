@@ -697,7 +697,7 @@ class VantageGUI(QMainWindow):
         gm.addItems(["Hybrid", "Integrated", "Dedicated"])
         self.gpu_combos.append(gm)
         gm.currentIndexChanged.connect(self.auto_apply_change)
-        self.rows['gpu_main'] = self._create_row("GPU Working Mode", "Select GPU mode (requires restart).", gm, "Uses supergfxctl to set GPU mode.")
+        self.rows['gpu_main'] = self._create_row("GPU Working Mode", "Select GPU mode (requires restart).", gm, "Requires supergfxctl or optimus-manager.")
         layout.addWidget(self.rows['gpu_main'])
         
         dt = QComboBox()
@@ -1122,8 +1122,19 @@ class VantageGUI(QMainWindow):
                     sub_lbl.setText(reason)
         elif partial:
             widget.setEnabled(True)
-            if sub_lbl and partial_warning:
-                sub_lbl.setText(sub_lbl.text() + f" ({partial_warning})")
+            if sub_lbl:
+                # Derive the warning from the capability's tool instead of a
+                # caller-hardcoded backend name, and re-render the suffix
+                # idempotently so repeated refreshes don't keep appending
+                # it to the subtitle (#56).
+                tool = str(cap_dict.get("tool", "") or "")
+                warning = f"Managed via {tool}." if tool else partial_warning
+                if warning:
+                    suffix = f" ({warning})"
+                    base = sub_lbl.text()
+                    if base.endswith(suffix):
+                        base = base[: -len(suffix)]
+                    sub_lbl.setText(base + suffix)
         else:
             widget.setEnabled(True)
             if title_lbl:
@@ -1136,17 +1147,21 @@ class VantageGUI(QMainWindow):
             self._charge_pending = True
             self._mark_pending()
 
-    def apply_charge_control(self):
+    def apply_charge_control(self) -> bool:
         if not self.rows.get('charge_control') or not self.rows['charge_control'].isEnabled():
-            return
+            return False
         if not self.charge_start_combo or not self.charge_end_combo:
-            return
+            return False
+
+        # Remember whether TDP edits are also pending so committing the
+        # thresholds doesn't drop their pending bar (#57).
+        tdp_pending = self._pending and self.tdp_check.isChecked()
 
         start = int(self.charge_start_combo.currentText().rstrip("%"))
         end = int(self.charge_end_combo.currentText().rstrip("%"))
         if start and start > end:
             QMessageBox.warning(self, "Charge Control", "Start threshold cannot be higher than end threshold.")
-            return
+            return False
 
         try:
             self.svc.iface.SetChargeThresholds(start, end)
@@ -1161,11 +1176,19 @@ class VantageGUI(QMainWindow):
                 )
 
             self.load_state()
-            self._clear_pending()
+            # The thresholds are committed; stop flagging them as pending
+            # while keeping the bar up for any still-uncommitted TDP edits.
+            self._charge_pending = False
+            if tdp_pending:
+                self._mark_pending()
+            else:
+                self._clear_pending()
             self.statusBar().showMessage("✓ Charge thresholds applied and verified.", 2000)
+            return True
         except Exception as e:
             QMessageBox.warning(self, "Charge Control Error", str(e))
             self._mark_pending()
+            return False
 
     def _on_tdp_toggle(self, checked):
         """Enable/disable TDP spinboxes when the checkbox is toggled."""
@@ -1194,16 +1217,22 @@ class VantageGUI(QMainWindow):
     def apply_all(self):
         """Apply TDP/charge changes (combo changes are auto-applied)."""
         ok = True
+        charge_ok = True
         if self.tdp_check.isChecked():
             ok = self.apply_tdp()
         if self._charge_pending:
-            self.apply_charge_control()
-        if ok:
+            charge_ok = self.apply_charge_control()
+        # Only report success (and drop the pending bar) when every pending
+        # change actually committed; a failed charge apply must stay pended.
+        if ok and charge_ok:
             self._clear_pending()
             self.statusBar().showMessage("✓ All changes applied.", 3000)
 
     def revert_all(self):
         """Reload hardware state and hide the pending bar."""
+        # Drop pending edits first so load_state() refreshes the TDP
+        # spinboxes from hardware instead of preserving them (#57).
+        self._pending = False
         self.load_state()
         if hasattr(self, 'tdp_check'):
             self.tdp_check.setChecked(False)
@@ -1215,6 +1244,11 @@ class VantageGUI(QMainWindow):
         sender = self.sender()
         if not sender or not sender.isEnabled():
             return
+
+        # Unrelated combo changes must not discard pending TDP/charge edits:
+        # remember them so the success path keeps the bar and load_state()
+        # below keeps the uncommitted values (#57).
+        had_pending = self._pending
 
         self.statusBar().showMessage("Syncing...", 1000)
         errors = []
@@ -1272,7 +1306,10 @@ class VantageGUI(QMainWindow):
             QMessageBox.warning(self, "Change Failed", "\n".join(errors))
         else:
             self.statusBar().showMessage("✓ Settings applied to hardware.", 2000)
-            self._clear_pending()
+            # Only clear pending when nothing else (TDP/charge) is still
+            # uncommitted; the combo we just applied never pends itself.
+            if not had_pending:
+                self._clear_pending()
 
         self.load_state()
 
@@ -1289,7 +1326,11 @@ class VantageGUI(QMainWindow):
                 self._mark_pending()
                 return False
             self.statusBar().showMessage("✓ TDP limits applied.", 2000)
-            self._clear_pending()
+            # Keep the pending bar if threshold edits are still uncommitted.
+            if self._charge_pending:
+                self._mark_pending()
+            else:
+                self._clear_pending()
             return True
         except Exception as e:
             QMessageBox.warning(self, "TDP Error", str(e))
@@ -1407,7 +1448,9 @@ class VantageGUI(QMainWindow):
         
         try:
             tdp = self.svc.iface.GetRyzenTdp()
-            if self.tdp_spins:
+            # Skip while edits are pending: re-reading hardware here would
+            # silently discard the user's unapplied TDP values (#57).
+            if self.tdp_spins and not self._pending:
                 for s in self.tdp_spins: s.blockSignals(True)
                 self.tdp_spins[0].setValue(int(tdp.get("stapm", 45000)))
                 self.tdp_spins[1].setValue(int(tdp.get("fast", 45000)))
@@ -1454,10 +1497,20 @@ class VantageGUI(QMainWindow):
             set_bar_color(self.pb_gput, int(gpu))
             self.lbl_gpu_temp.setText(f"{gpu:.1f} °C")
             
+            # fan_rpm is the CPU fan only. The backend reports a separate
+            # gpu_fan_rpm when a second fan exists; never duplicate the CPU
+            # reading into the GPU fan widgets (#58).
             if hasattr(self, 'pb_gpuf'):
-                self.pb_gpuf.setValue(fan_pct)
-                set_bar_color(self.pb_gpuf, fan_pct)
-                self.lbl_gpu_fan.setText(f"{fan} RPM" if fan > 0 else "Idle")
+                gpu_fan_raw = s.get('gpu_fan_rpm')
+                if gpu_fan_raw is not None:
+                    gpu_fan = int(gpu_fan_raw)
+                    gpu_fan_pct = int(gpu_fan / 50 if gpu_fan > 0 else 0)
+                    self.pb_gpuf.setValue(gpu_fan_pct)
+                    set_bar_color(self.pb_gpuf, gpu_fan_pct)
+                    self.lbl_gpu_fan.setText(f"{gpu_fan} RPM" if gpu_fan > 0 else "Idle")
+                else:
+                    self.pb_gpuf.setValue(0)
+                    self.lbl_gpu_fan.setText("— RPM")
         except Exception:
             pass
             
