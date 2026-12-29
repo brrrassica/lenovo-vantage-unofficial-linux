@@ -166,7 +166,7 @@ class VantageService(dbus.service.Object):
 
     @dbus.service.method(BUS_NAME, in_signature="", out_signature="a{sv}")
     def GetSensors(self):
-        from features.sensors import get_cpu_temp, get_gpu_temp, get_cpu_usage, get_gpu_usage, get_fan_rpm
+        from features.sensors import get_cpu_temp, get_gpu_temp, get_cpu_usage, get_gpu_usage, get_fan_rpm, get_gpu_fan_rpm
         from features.battery import get_battery_info
         
         info = {
@@ -176,6 +176,12 @@ class VantageService(dbus.service.Object):
             "gpu_usage": dbus.Double(get_gpu_usage()),
             "fan_rpm": dbus.Int32(get_fan_rpm())
         }
+        # Only report a GPU fan when the backend actually exposes a second
+        # fan; otherwise the GUI would fabricate one from the CPU fan
+        # reading (issue #58).
+        gpu_fan = get_gpu_fan_rpm()
+        if gpu_fan is not None:
+            info["gpu_fan_rpm"] = dbus.Int32(gpu_fan)
         
         bat_info = get_battery_info()
         for k, v in bat_info.items():
@@ -206,7 +212,11 @@ class VantageService(dbus.service.Object):
             return dbus.Dictionary({
                 "supported": dbus.Boolean(d.get("supported", False)),
                 "partial": dbus.Boolean(d.get("partial", False)),
-                "reason": dbus.String(d.get("reason", ""))
+                "reason": dbus.String(d.get("reason", "")),
+                # Backend tool name ("" when none); lets the GUI derive
+                # partial-capability warnings instead of hardcoding one
+                # tool (issue #56).
+                "tool": dbus.String(str(d.get("tool", "") or ""))
             }, signature='sv')
 
         bat_cap = cap_bat()
